@@ -17,6 +17,13 @@ describe('persistDatabase', () => {
     return path.join(dir, 'agent.db');
   }
 
+  it('P1-2: persisted DB file is owner-only (0600), not world-readable', () => {
+    const dbPath = tmpDb();
+    persistDatabase(() => Buffer.from('sensitive-memories'), dbPath);
+    const mode = fs.statSync(dbPath).mode & 0o777;
+    expect(mode).toBe(0o600);
+  });
+
   it('writes the buffer to dbPath and leaves no temp file behind', () => {
     const dbPath = tmpDb();
     const payload = Buffer.from('hello-memory-bytes');

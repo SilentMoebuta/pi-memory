@@ -1,7 +1,7 @@
 import { MemoryManager } from '../memory/memoryManager';
 import { hashCwd } from '../utils';
 
-export function registerWriteTool(pi: any, manager: MemoryManager) {
+export function registerWriteTool(pi: any, manager: MemoryManager, readOnly = false) {
   pi.registerTool({
     name: 'memory_write',
     label: 'Write Memory',
@@ -17,6 +17,15 @@ export function registerWriteTool(pi: any, manager: MemoryManager) {
       required: ['type', 'content'],
     },
     async execute(_id: string, params: any, _signal: any, _onUpdate: any, ctx: any) {
+      // P1-3 (audit): in read-only mode (another live pi holds the DB lock)
+      // writes are silently dropped — surface that instead of lying.
+      if (readOnly) {
+        return {
+          content: [{ type: 'text', text: 'Memory NOT recorded: this session is READ-ONLY because another live pi process holds the memory DB lock. Close the other session or retry there.' }],
+          isError: true,
+          details: { readOnly: true },
+        };
+      }
       const memory = manager.write({
         type: params.type,
         content: params.content,

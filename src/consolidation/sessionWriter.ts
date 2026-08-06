@@ -18,11 +18,11 @@ export class SessionWriter {
 
   writeSession(summary: SessionSummary): void {
     const sessionsDir = path.join(this.memoryDir, 'sessions', summary.project);
-    fs.mkdirSync(sessionsDir, { recursive: true });
+    fs.mkdirSync(sessionsDir, { recursive: true, mode: 0o700 });
 
     const filename = path.join(sessionsDir, `${summary.sessionId}.md`);
     const content = this._formatSession(summary);
-    fs.writeFileSync(filename, content, 'utf-8');
+    fs.writeFileSync(filename, content, { encoding: 'utf-8', mode: 0o600 });
   }
 
   private _formatSession(s: SessionSummary): string {

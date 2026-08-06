@@ -27,7 +27,9 @@ let readOnly = false;
 export default async function piMemoryExtension(pi: any) {
   // ---- Initialize ----
   const memoryDir = path.join(require('os').homedir(), '.pi', 'agent', 'memory');
-  fs.mkdirSync(memoryDir, { recursive: true });
+  // P1-2 (audit): the memory dir holds plaintext agent facts + full assistant
+  // replies that may embed credentials — never world-readable.
+  fs.mkdirSync(memoryDir, { recursive: true, mode: 0o700 });
   initConfigIfMissing();
 
   const dbPath = path.join(memoryDir, 'agent.db');
@@ -71,6 +73,21 @@ export default async function piMemoryExtension(pi: any) {
   for (const stmt of MIGRATE_V4_STATEMENTS) {
     try { db.run(stmt); } catch { /* v4: importance column already exists */ }
   }
+  // P1-4 (audit): migrations swallow ALTER errors, and schema_version was
+  // written but never read back. Verify the expected columns actually exist;
+  // a silently failed migration would make role/validity/importance queries
+  // fail later with confusing "no such column" errors (or worse, write path
+  // corruption). Fail-safe: log loudly, keep the DB untouched.
+  const columns = new Set<string>();
+  for (const row of db.exec("PRAGMA table_info(memories)")[0]?.values ?? []) {
+    columns.add(String(row[1]));
+  }
+  for (const column of ['valid_from', 'valid_to', 'role', 'importance']) {
+    if (!columns.has(column)) {
+      console.error('[pi-memory] MIGRATION FAILED: memories table is missing column "' + column + '". ' +
+        'Write/query paths that use it will fail; the DB was NOT modified. Re-initialize or restore from backup.');
+    }
+  }
 
   manager = new MemoryManager(db);
   injector = new ContextInjector(manager);
@@ -111,7 +128,8 @@ export default async function piMemoryExtension(pi: any) {
   };
 
   // ---- Register tools ----
-  registerWriteTool(pi, manager);
+  // P1-3: read-only sessions must not pretend writes succeeded.
+  registerWriteTool(pi, manager, readOnly);
   registerSearchTool(pi, manager);
   registerRecallTool(pi, manager);
   registerForgetTool(pi, manager);
@@ -119,7 +137,7 @@ export default async function piMemoryExtension(pi: any) {
 
   // ---- Register commands ----
   registerMemoryStatusCommand(pi, manager);
-  registerMemoryConsolidateCommand(pi, manager);
+  registerMemoryConsolidateCommand(pi, manager, readOnly);
   registerMemoryExportCommand(pi, manager);
 
   // ---- Hooks ----
@@ -214,17 +232,10 @@ export default async function piMemoryExtension(pi: any) {
   });
 
   pi.on('session_shutdown', async () => {
-    // Regen L1 index before shutdown.
-    // C4-1: GM-13 read-only sessions must NOT rewrite the shared MEMORY.md
-    // (would clobber the holder's L1 with a stale read-only snapshot).
-    if (manager && !readOnly) {
-      try {
-        const engine = new ConsolidationEngine(manager);
-        engine.regenL1Index('*');
-      } catch (err) {
-        console.error('[pi-memory] L1 index regen failed:', err);
-      }
-    }
+    // P1-5 (audit): regenL1Index('*') wrote every project's top-20 into one
+    // shared MEMORY.md (cross-project contamination) and nothing ever reads
+    // that file — removed the dead write. C4-1 read-only guard stays relevant
+    // for the final flush below.
 
     // Final immediate flush: cancel any pending debounced timer and write
     // the DB to disk now (atomic temp + fsync + unique-tmp rename).

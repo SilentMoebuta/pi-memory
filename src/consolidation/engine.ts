@@ -120,21 +120,4 @@ export class ConsolidationEngine {
 
     return { decayed, archived, merged, promoted, reindexed: true };
   }
-
-  regenL1Index(project: string): void {
-    const top = this.manager.search('', { project, limit: 20 });
-    const active = top.filter(r => r.memory.status === 'active');
-    const lines = [
-      '# Memory (auto-generated)',
-      `Generated: ${new Date().toISOString()}`,
-      `Project: ${project}`,
-      '',
-    ];
-    for (const r of active) {
-      lines.push(`- [${r.memory.type}] ${r.memory.content}`);
-    }
-    const dir = path.join(require('os').homedir(), '.pi', 'agent', 'memory');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'MEMORY.md'), lines.join('\n'), 'utf-8');
-  }
 }

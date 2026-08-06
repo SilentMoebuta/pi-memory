@@ -41,12 +41,14 @@ describe('P0: empty query + wildcard project (regenL1Index chain)', () => {
     });
   });
 
-  describe('regenL1Index', () => {
-    it('generates a non-empty MEMORY.md body for wildcard project', () => {
+  describe('regenL1Index removal (P1-5 audit)', () => {
+    it('no longer writes a cross-project MEMORY.md on the engine', () => {
       const engine = new ConsolidationEngine(manager);
-      // Should not throw and should produce non-empty content
-      engine.regenL1Index('*');
-      // regenL1Index writes to disk; verify via search that data is reachable
+      // P1-5: regenL1Index('*') wrote every project's top-20 into one shared
+      // MEMORY.md (cross-project contamination) and nothing read that file —
+      // the dead write was removed. The engine must not expose it anymore.
+      expect((engine as any).regenL1Index).toBeUndefined();
+      // Wildcard search itself still works (data reachable without the file).
       const top = manager.search('', { project: '*', limit: 20 });
       expect(top.length).toBeGreaterThan(0);
     });

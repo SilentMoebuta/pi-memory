@@ -20,7 +20,8 @@ import * as fs from 'fs';
 export function persistDatabase(exportData: () => Buffer, dbPath: string): void {
   const buffer = exportData();
   const tmpPath = `${dbPath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, buffer);
+  // P1-2 (audit): DB export contains plaintext memories; keep it owner-only.
+  fs.writeFileSync(tmpPath, buffer, { mode: 0o600 });
   // fsync the temp file before rename so a hard crash between write and disk
   // flush cannot leave a truncated/empty renamed DB.
   const fd = fs.openSync(tmpPath, 'r');

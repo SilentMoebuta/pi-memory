@@ -3,10 +3,15 @@ import { ConsolidationEngine } from '../consolidation/engine';
 import { hashCwd, loadConfig } from '../utils';
 import { complete } from '@earendil-works/pi-ai';
 
-export function registerMemoryConsolidateCommand(pi: any, manager: MemoryManager) {
+export function registerMemoryConsolidateCommand(pi: any, manager: MemoryManager, readOnly = false) {
   pi.registerCommand('memory-consolidate', {
     description: 'Consolidate memories: decay, merge, promote, and trigger agent extraction',
     handler: async (_args: string, ctx: any) => {
+      // P1-3: read-only sessions must not run consolidation (it mutates the DB).
+      if (readOnly) {
+        ctx.ui.notify('[pi-memory] Read-only session: consolidation skipped (another live pi holds the DB lock).', 'warning');
+        return;
+      }
       const project = hashCwd(ctx.cwd);
       const config = loadConfig();
 

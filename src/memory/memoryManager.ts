@@ -6,7 +6,7 @@ import { cosineSimilarity, fuseHybrid } from './hybrid';
 
 export class MemoryManager {
   // BM25 cache: rebuilt on demand, invalidated on any mutation to `memories`.
-  private bm25Cache: { project: string | undefined; status: MemoryStatus | undefined; asOf: number | undefined; docs: string[]; memories: Memory[]; index: BM25Index } | null = null;
+  private bm25Cache: { project: string | undefined; status: MemoryStatus | undefined; asOf: number | undefined; role: string; docs: string[]; memories: Memory[]; index: BM25Index } | null = null;
 
   /** Optional hook fired after any mutation that should trigger a debounced
    *  DB persist (set by the extension to durably flush writes to disk). */
@@ -130,11 +130,15 @@ export class MemoryManager {
     }
 
     // BM25 with caching: reuse index when project/status scope unchanged.
+    // P1-1 (audit): the cache key MUST include role — the cached `memories`
+    // array is already role-filtered, so a second query with a different role
+    // would otherwise hit the stale index and return another role's memories.
+    const roleKey = opts?.role ?? '__all__';
     const docs = memories.map(m => m.content);
-    if (!this.bm25Cache || this.bm25Cache.project !== projectFilter || this.bm25Cache.status !== opts?.status || this.bm25Cache.asOf !== opts?.asOf) {
+    if (!this.bm25Cache || this.bm25Cache.project !== projectFilter || this.bm25Cache.status !== opts?.status || this.bm25Cache.asOf !== opts?.asOf || this.bm25Cache.role !== roleKey) {
       const index = new BM25Index();
       index.addDocuments(docs);
-      this.bm25Cache = { project: projectFilter, status: opts?.status, asOf: opts?.asOf, docs, memories, index };
+      this.bm25Cache = { project: projectFilter, status: opts?.status, asOf: opts?.asOf, role: roleKey, docs, memories, index };
     }
     const index = this.bm25Cache.index;
 

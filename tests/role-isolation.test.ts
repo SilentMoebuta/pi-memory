@@ -75,3 +75,28 @@ describe("role isolation in search/recall (串味防护)", () => {
     expect(mainResults.map((r) => r.memory.role)).toEqual(["main"]);
   });
 });
+
+describe("P1-1 regression: BM25 cache respects role dimension", () => {
+  it("second query with a different role does not hit the first role's cached index", async () => {
+    const db = await createTestDb();
+    const mgr = new MemoryManager(db);
+    mgr.write({ type: "fact", content: "researcher secret about alpha", project: "p", role: "researcher" } as any);
+    mgr.write({ type: "fact", content: "main agent todo about alpha", project: "p", role: "main" } as any);
+
+    // First query builds the BM25 cache scoped to researcher.
+    const first = mgr.search("alpha", { project: "p", role: "researcher" });
+    expect(first.map((r) => r.memory.role)).not.toContain("main");
+
+    // Second query, same project/status/asOf — cache would hit. It MUST NOT
+    // return the researcher's memories under role=main (pre-fix bug).
+    const second = mgr.search("alpha", { project: "p", role: "main" });
+    const roles = second.map((r) => r.memory.role);
+    expect(roles).toContain("main");
+    expect(roles).not.toContain("researcher");
+
+    // And the researcher cache is still correct on a third query back.
+    const third = mgr.search("alpha", { project: "p", role: "researcher" });
+    expect(third.map((r) => r.memory.role)).not.toContain("main");
+    expect(third.length).toBeGreaterThan(0);
+  });
+});
